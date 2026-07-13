@@ -88,6 +88,20 @@ font:
       - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
       - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
       - ".,:-/%° "
+  - file: "gfonts://Roboto@500"
+    id: font_24_bold500
+    size: 24
+    glyphs:
+      - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+      - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+      - ".,:-/%° "
+  - file: "gfonts://Roboto@500"
+    id: font_22_bold
+    size: 22
+    glyphs:
+      - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+      - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+      - ".,:-/%° "
   - file: "gfonts://Roboto@700"
     id: font_bold
     glyphs:
@@ -105,13 +119,6 @@ font:
   - file: "gfonts://Roboto"
     id: font_small
     size: 18
-    glyphs:
-      - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
-      - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
-      - ".,:-/%° "
-  - file: "gfonts://Roboto@700"
-    id: font_time
-    size: 36
     glyphs:
       - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
       - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
@@ -138,18 +145,17 @@ font:
     id: font_battery_icon
     size: 28
     glyphs:
-      - "\U000F007A"  # battery-100
-      - "\U000F007B"  # battery-90
-      - "\U000F007C"  # battery-80
-      - "\U000F007D"  # battery-70
-      - "\U000F007E"  # battery-60
-      - "\U000F007F"  # battery-50
-      - "\U000F0080"  # battery-40
-      - "\U000F0081"  # battery-30
-      - "\U000F0082"  # battery-20
-      - "\U000F0083"  # battery-10
-      - "\U000F008E"  # battery-outline (empty)
-      - "\U000F0084"  # battery-charging
+      - "\U000F0079"  # battery-100
+      - "\U000F0082"  # battery-90
+      - "\U000F0081"  # battery-80
+      - "\U000F0080"  # battery-70
+      - "\U000F007F"  # battery-60
+      - "\U000F007E"  # battery-50
+      - "\U000F007D"  # battery-40
+      - "\U000F007C"  # battery-30
+      - "\U000F007B"  # battery-20
+      - "\U000F007A"  # battery-10
+      - "\U000F10CD"  # battery-outline (empty)
         
   - file: "fonts/materialdesignicons-webfont.ttf"
     id: font_room_icons
@@ -264,6 +270,11 @@ text_sensor:
     id: syngeos_id_7755_pm2_5_percent
     internal: true
 
+  - platform: homeassistant
+    entity_id: weather.openmeteodom
+    id: openmeteodom
+    internal: true
+    
 time:
   - platform: homeassistant
     id: homeassistant_time
@@ -295,14 +306,15 @@ display:
       int top_right_y = 15;
       int top_right_bottom = 340;
       int top_right_line_height = line_height;
-      int weather_y = 355;
+      int right_down_y = 255;
+      int bottom_panel_y = 420;
       char buffer[25];    
       char date_buffer[64];
       auto now = id(homeassistant_time).now();
+      int batt_col_x = 675;
       
       const char* day_names[] = {"Nie","Pon","Wto","Śro","Czw","Pią","Sob"};
         
-
       const char* days_names_full[] = {      
         "Niedziela",
         "Poniedziałek",
@@ -326,6 +338,38 @@ display:
         "Października",
         "Listopada",
         "Grudnia"
+      };
+
+      auto weather_icon = [](const std::string &cond) -> std::string {
+        if (cond == "sunny")               return "\U000F0599";
+        if (cond == "clear-night")         return "\U000F0F31";
+        if (cond == "partlycloudy")        return "\U000F0595";
+        if (cond == "cloudy")              return "\U000F0590";
+        if (cond == "rainy")               return "\U000F0597";
+        if (cond == "pouring")             return "\U000F0596";
+        if (cond == "snowy")               return "\U000F0598";
+        if (cond == "fog")                 return "\U000F0591";
+        if (cond == "windy")               return "\U000F059D";
+        if (cond == "lightning")           return "\U000F0593";
+        if (cond == "lightning-rainy")     return "\U000F0593";
+        if (cond == "partlycloudy-rainy")  return "\U000F067E";
+        return "\U000F0590";
+      };
+
+      auto weather_text = [](const std::string &cond) -> std::string {
+        if (cond == "sunny")               return "Słonecznie";
+        if (cond == "clear-night")         return "Pogodna noc";
+        if (cond == "partlycloudy")        return "Częściowe zachmurzenie";
+        if (cond == "cloudy")              return "Pochmurno";
+        if (cond == "rainy")               return "Deszcz";
+        if (cond == "pouring")             return "Ulewa";
+        if (cond == "snowy")               return "Śnieg";
+        if (cond == "fog")                 return "Mgła";
+        if (cond == "windy")               return "Wietrznie";
+        if (cond == "lightning")           return "Burza";
+        if (cond == "lightning-rainy")     return "Burza z deszczem";
+        if (cond == "partlycloudy-rainy")  return "Przelotny deszcz";
+        return "Nieznany";
       };
       
       // Draw vertical divider
@@ -434,61 +478,10 @@ display:
       
       float temp_syngeos_outside = atof(id(syngeos_id_7755_temperature).state.c_str());
       temp_syngeos_outside = ceil(temp_syngeos_outside * 10) / 10.0;
-
+      std::string current_weather = id(openmeteodom).state;
       // outside
-      it.printf(top_right_start_x + 10, top_right_y + 50, id(font_weather_icons), "\U000F18D7");  // thermometer
-      it.printf(top_right_start_x + 50, top_right_y + 50, id(myFont), "%.1f °C", temp_syngeos_outside);     
-      it.printf(top_right_start_x + 190, top_right_y + 50, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, top_right_y + 50, id(myFont), "%s %", id(syngeos_id_7755_humidity).state.c_str());     
-
-      // living room
-      it.printf(top_right_start_x + 10, top_right_y + 100, id(font_room_icons), "\U000F156D");  // living room
-      it.printf(top_right_start_x + 50, top_right_y + 100, id(myFont), "%s °C", id(temperatura_salon_sonof_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, top_right_y + 100, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, top_right_y + 100, id(myFont), "%s %", id(temperatura_salon_sonof_humidity).state.c_str());     
-
-      // bedroom
-      it.printf(top_right_start_x + 10, top_right_y + 150, id(font_room_icons), "\U000F0099");  // bedroom
-      it.printf(top_right_start_x + 50, top_right_y + 150, id(myFont), "%s °C", id(bedroom_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, top_right_y + 150, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, top_right_y + 150, id(myFont), "%s %", id(bedroom_temperature_humidity).state.c_str());     
-
-      // childroom
-      it.printf(top_right_start_x + 10, top_right_y + 200, id(font_room_icons), "\U000F18FB");  // childroom
-      it.printf(top_right_start_x + 50, top_right_y + 200, id(myFont), "%s °C", id(child_room_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, top_right_y + 200, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, top_right_y + 200, id(myFont), "%s %", id(child_room_temperature_humidity).state.c_str());     
-
-      // bathroom
-      it.printf(top_right_start_x + 10, top_right_y + 250, id(font_room_icons), "\U000F09A0");  // bathroom
-      it.printf(top_right_start_x + 50, top_right_y + 250, id(myFont), "%s °C", id(bathroom_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, top_right_y + 250, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, top_right_y + 250, id(myFont), "%s %", id(bathroom_temperature_humidity).state.c_str());     
-
-      
-      // ============================================
-      // BOTTOM RIGHT: Weather (left) + Battery/Time (right) side by side
-      // ============================================
-      it.line(center_x, weather_y - 10, 800, weather_y - 10);
-
-      int batt_col_x = 675;
-      it.line(batt_col_x, weather_y - 10, batt_col_x, 480);
-
-      auto weather_icon = [](const std::string &cond) -> std::string {
-        if (cond == "sunny")               return "\U000F0599";
-        if (cond == "clear-night")         return "\U000F0F31";
-        if (cond == "partlycloudy")        return "\U000F0595";
-        if (cond == "cloudy")              return "\U000F0590";
-        if (cond == "rainy")               return "\U000F0597";
-        if (cond == "pouring")             return "\U000F0596";
-        if (cond == "snowy")               return "\U000F0598";
-        if (cond == "fog")                 return "\U000F0591";
-        if (cond == "windy")               return "\U000F059D";
-        if (cond == "lightning")           return "\U000F0593";
-        if (cond == "lightning-rainy")     return "\U000F0593";
-        if (cond == "partlycloudy-rainy")  return "\U000F067E";
-        return "\U000F0590";
-      };
+      it.printf(top_right_start_x + 5, top_right_y + 47, id(font_weather_icons), "%s", weather_icon(current_weather).c_str());
+      it.printf(top_right_start_x + 43, top_right_y + 50, id(font_24_bold500), "%.1f °C, %s", temp_syngeos_outside, weather_text(current_weather).c_str());     
 
       if (id(weather_data).has_state()) {
         std::string wcontent = id(weather_data).state;
@@ -524,48 +517,80 @@ display:
           if (wend == std::string::npos) break;
           wstart = wend + 1;
         }
-        int weather_area_w = batt_col_x - center_x - 15;
+        int weather_area_w = center_x - 15;
         int col_width = weather_area_w / 3;
-        int col_start = center_x + 10;
+        int col_start = center_x + 00;
 
         for (int i = 0; i < day_count; i++) {
           int x = col_start + (i * col_width);
           int future_dow = (now.day_of_week - 1 + i) % 7;
           const char* day = (i == 0) ? "Dziś" : day_names[future_dow];
 
-          it.print(x,  weather_y,      id(font_bold_small),    day);
-          it.print(x,  weather_y + 20, id(font_weather_icons), weather_icon(days[i].condition).c_str());
-          it.printf(x, weather_y + 55, id(font_bold_small),    "%.0f/%.0f °C", days[i].high, days[i].low);
-          it.printf(x, weather_y + 90, id(font_bold_small), "%.1f mm", days[i].precipitation);
+          it.print(x + 30,  top_right_y + 100,      id(font_22_bold),    day);
+          it.print(x + 33,  top_right_y + 100 + 25, id(font_weather_icons), weather_icon(days[i].condition).c_str());
+          it.printf(x + 20, top_right_y + 100 + 55, id(font_22_bold),    "%.0f/%.0f °C", days[i].high, days[i].low);
+          it.printf(x + 20, top_right_y + 100 + 90, id(font_22_bold), "%.1f mm", days[i].precipitation);
         }
       } else {
-        it.print(top_right_start_x, weather_y, id(font_regular), "Loading...");
+        it.print(top_right_start_x + 10, top_right_y + 100, id(font_regular), "Loading...");
       }
+
+      // ============================================
+      // BOTTOM RIGHT: Weather (left) + Battery/Time (right) side by side
+      // ============================================
+      it.line(center_x, right_down_y - 10, 800, right_down_y - 10);
+      it.line(center_x, bottom_panel_y - 10, 800, bottom_panel_y - 10);
+      it.line(batt_col_x, bottom_panel_y - 10, batt_col_x, 480);
+
+      // living room
+      it.printf(top_right_start_x + 10, right_down_y - 2, id(font_room_icons), "\U000F156D");  // living room
+      it.printf(top_right_start_x + 50, right_down_y, id(font_regular), "%s °C", id(temperatura_salon_sonof_temperature).state.c_str());     
+      it.printf(top_right_start_x + 190, right_down_y - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, right_down_y, id(font_regular), "%s %%", id(temperatura_salon_sonof_humidity).state.c_str());     
+
+      // bedroom
+      it.printf(top_right_start_x + 10, right_down_y + 40 - 2, id(font_room_icons), "\U000F0099");  // bedroom
+      it.printf(top_right_start_x + 50, right_down_y + 40, id(font_regular), "%s °C", id(bedroom_temperature).state.c_str());     
+      it.printf(top_right_start_x + 190, right_down_y + 40 - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, right_down_y + 40, id(font_regular), "%s %%", id(bedroom_temperature_humidity).state.c_str());     
+
+      // childroom
+      it.printf(top_right_start_x + 10, right_down_y + 80 - 2, id(font_room_icons), "\U000F18FB");  // childroom
+      it.printf(top_right_start_x + 50, right_down_y + 80, id(font_regular), "%s °C", id(child_room_temperature).state.c_str());     
+      it.printf(top_right_start_x + 190, right_down_y + 80 - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, right_down_y + 80, id(font_regular), "%s %%", id(child_room_temperature_humidity).state.c_str());     
+
+      // bathroom
+      it.printf(top_right_start_x + 10, right_down_y + 120 - 2, id(font_room_icons), "\U000F09A0");  // bathroom
+      it.printf(top_right_start_x + 50, right_down_y + 120, id(font_regular), "%s °C", id(bathroom_temperature).state.c_str());     
+      it.printf(top_right_start_x + 190, right_down_y + 120 - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, right_down_y + 120, id(font_regular), "%s %%", id(bathroom_temperature_humidity).state.c_str());     
 
       // ============================================
       // BATTERY + PM
       // ============================================
       int batt_x = batt_col_x + 8;
-      int batt_y = weather_y + 4;
+      int batt_y = bottom_panel_y + 4;
+      int pm_panel = top_right_start_x + 10;
 
+      it.printf(pm_panel, batt_y,  id(font_bold_small),   "PM 2.5: %.0f %%", id(syngeos_id_7755_pm2_5_percent).state);
+      it.printf(pm_panel, batt_y + 30,  id(font_bold_small),   "PM 10:  %.0f %%", id(syngeos_id_7755_pm10_percent).state);
+        
       if (id(battery_level).has_state()) {
         float pct = id(battery_level).state;
         std::string batt_icon;
-        if      (pct >= 95) batt_icon = "\U000F007A";
-        else if (pct >= 85) batt_icon = "\U000F007B";
-        else if (pct >= 75) batt_icon = "\U000F007C";
-        else if (pct >= 65) batt_icon = "\U000F007D";
-        else if (pct >= 55) batt_icon = "\U000F007E";
-        else if (pct >= 45) batt_icon = "\U000F007F";
-        else if (pct >= 35) batt_icon = "\U000F0080";
-        else if (pct >= 25) batt_icon = "\U000F0081";
-        else if (pct >= 15) batt_icon = "\U000F0082";
-        else if (pct >= 5)  batt_icon = "\U000F0083";
-        else                batt_icon = "\U000F008E";
+        if      (pct >= 95) batt_icon = "\U000F0079";
+        else if (pct >= 85) batt_icon = "\U000F0082";
+        else if (pct >= 75) batt_icon = "\U000F0081";
+        else if (pct >= 65) batt_icon = "\U000F0080";
+        else if (pct >= 55) batt_icon = "\U000F007F";
+        else if (pct >= 45) batt_icon = "\U000F007E";
+        else if (pct >= 35) batt_icon = "\U000F007D";
+        else if (pct >= 25) batt_icon = "\U000F007C";
+        else if (pct >= 15) batt_icon = "\U000F007B";
+        else if (pct >= 5)  batt_icon = "\U000F007A";
+        else                batt_icon = "\U000F10CD";
 
-        it.printf(batt_x, batt_y,  id(font_bold_small),   "PM 2.5:  %.0f %%", id(syngeos_id_7755_pm2_5_percent).state);
-        it.printf(batt_x, batt_y + 30,  id(font_bold_small),   "PM 10:  %.0f %%", id(syngeos_id_7755_pm10_percent).state);
-        
-        it.print( batt_x + 50, batt_y + 85,  id(font_battery_icon), batt_icon.c_str());
-        it.printf(batt_x + 82, batt_y + 90,  id(font_small),   "%.0f%%", pct);
+        it.print(batt_x + 45, batt_y + 25,  id(font_battery_icon), batt_icon.c_str());
+        it.printf(batt_x + 77, batt_y + 30,  id(font_small),   "%.0f%%", pct);
       }
