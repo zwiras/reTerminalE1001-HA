@@ -11,15 +11,17 @@ esphome:
       - output.turn_on: bsp_battery_enable
       - delay: 200ms
       - component.update: battery_voltage
+      - output.turn_off: bsp_battery_enable
       # Wait until WiFi + HA API are both ready
       - wait_until:
           condition:
             and:
               - wifi.connected:
               - api.connected:
-          timeout: 30s
-      # Give HA a moment to push all sensor states
-      - delay: 6s
+                  state_subscription_only: true
+          timeout: 20s
+      # Give HA a short moment to push the already refreshed sensor states
+      - delay: 2s
       # Refresh the display
       - component.update: epaper_display
       # Wait for the e-paper refresh cycle to fully complete
@@ -47,6 +49,9 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  # Skips the initial scan, which shortens wake time when the AP/SSID is stable.
+  fast_connect: true
+  power_save_mode: LIGHT
   ap:
     ssid: reTerminal E100 Fallback Hotspot
     password: "***"
@@ -166,7 +171,7 @@ font:
       - "\U000F18FB"  # children room
       - "\U000F0099"  # bedroom
 
-#sensory z HA
+# Sensors from Home Assistant
 sensor:
   - platform: adc
     pin: GPIO1
@@ -195,84 +200,90 @@ sensor:
       if (pct < 0) pct = 0;
       if (pct > 100) pct = 100;
       return pct;
-text_sensor:
-  - platform: homeassistant
-    name: "Calendar Data"
-    entity_id: sensor.epaper_calendar_text
-    attribute: content
-    id: cal_data
-    internal: true
-
-  - platform: homeassistant
-    name: "Weather Data"
-    entity_id: sensor.epaper_weather_text
-    attribute: content
-    id: weather_data
-    internal: true
 
   - platform: homeassistant
     entity_id: sensor.syngeos_id_7755_temperature
-    id: syngeos_id_7755_temperature
+    id: outdoor_temperature
     internal: true
 
   - platform: homeassistant
     entity_id: sensor.syngeos_id_7755_humidity
-    id: syngeos_id_7755_humidity
+    id: outdoor_humidity
     internal: true
-    
+
   - platform: homeassistant
     entity_id: sensor.temperatura_salon_sonof_temperature
-    id: temperatura_salon_sonof_temperature
+    id: living_room_temperature
     internal: true
-    
+
   - platform: homeassistant
     entity_id: sensor.temperatura_salon_sonof_humidity
-    id: temperatura_salon_sonof_humidity
+    id: living_room_humidity
     internal: true
 
   - platform: homeassistant
     entity_id: sensor.a4c138b3d0cd_temperature
     id: bedroom_temperature
     internal: true
-    
+
   - platform: homeassistant
     entity_id: sensor.a4c138b3d0cd_humidity
-    id: bedroom_temperature_humidity
+    id: bedroom_humidity
     internal: true
 
   - platform: homeassistant
     entity_id: sensor.a4c138ce2b1e_temperature
     id: child_room_temperature
     internal: true
-    
+
   - platform: homeassistant
     entity_id: sensor.a4c138ce2b1e_humidity
-    id: child_room_temperature_humidity
+    id: child_room_humidity
     internal: true
 
   - platform: homeassistant
     entity_id: sensor.temperatura_lazienka_sonof_temperature
     id: bathroom_temperature
     internal: true
-    
+
   - platform: homeassistant
     entity_id: sensor.temperatura_lazienka_sonof_humidity
-    id: bathroom_temperature_humidity
+    id: bathroom_humidity
     internal: true
 
   - platform: homeassistant
     entity_id: sensor.syngeos_id_7755_pm10_percent
-    id: syngeos_id_7755_pm10_percent
+    id: outdoor_pm10_percent
     internal: true
-    
+
   - platform: homeassistant
     entity_id: sensor.syngeos_id_7755_pm2_5_percent
-    id: syngeos_id_7755_pm2_5_percent
+    id: outdoor_pm2_5_percent
+    internal: true
+
+  - platform: homeassistant
+    entity_id: sensor.shopping_list_active_items
+    id: shopping_list_active_items
+    internal: true
+
+text_sensor:
+  - platform: homeassistant
+    name: "Calendar Data"
+    entity_id: sensor.epaper_calendar_text
+    attribute: content
+    id: calendar_text
+    internal: true
+
+  - platform: homeassistant
+    name: "Weather Data"
+    entity_id: sensor.epaper_weather_text
+    attribute: content
+    id: weather_forecast_text
     internal: true
 
   - platform: homeassistant
     entity_id: weather.openmeteodom
-    id: openmeteodom
+    id: current_weather_entity
     internal: true
     
 time:
@@ -288,6 +299,7 @@ display:
     reset_pin:
       number: GPIO12
       inverted: false
+    reset_duration: 2ms
     busy_pin:
       number: GPIO13
       inverted: true
@@ -297,25 +309,23 @@ display:
       // Layout constants
       int left_margin = 15;
       int center_x = 405;
-      int cal_start_x = left_margin;
+      int calendar_start_x = left_margin;
       int current_y = 15;
       int content_bottom = 470;
       int line_height = 26;
       int right_margin = center_x + 15;
       int top_right_start_x = right_margin;
       int top_right_y = 15;
-      int top_right_bottom = 340;
-      int top_right_line_height = line_height;
-      int right_down_y = 255;
+      int room_panel_y = 255;
       int bottom_panel_y = 420;
-      char buffer[25];    
       char date_buffer[64];
       auto now = id(homeassistant_time).now();
-      int batt_col_x = 675;
+      int shopping_column_x = 540;
+      int battery_column_x = 675;
       
-      const char* day_names[] = {"Nie","Pon","Wto","Śro","Czw","Pią","Sob"};
+      const char* short_day_names[] = {"Nie","Pon","Wto","Śro","Czw","Pią","Sob"};
         
-      const char* days_names_full[] = {      
+      const char* full_day_names[] = {      
         "Niedziela",
         "Poniedziałek",
         "Wtorek",
@@ -325,7 +335,7 @@ display:
         "Sobota"
       };
 
-      const char* names_of_months[] = {
+      const char* month_names[] = {
         "Stycznia",
         "Lutego",
         "Marca",
@@ -379,8 +389,8 @@ display:
       // CALENDAR SECTION (LEFT)
       // ============================================
 
-      if (id(cal_data).has_state()) {
-        std::string content = id(cal_data).state;
+      if (id(calendar_text).has_state()) {
+        std::string content = id(calendar_text).state;
 
         size_t start_pos = 0;
         size_t end_pos = 0;
@@ -401,10 +411,10 @@ display:
 
           if (!line.empty()) {
             if (line.find(':') == std::string::npos && line.find('/') != std::string::npos) {
-              it.print(cal_start_x, current_y, id(font_bold), line.c_str());
+              it.print(calendar_start_x, current_y, id(font_bold), line.c_str());
               current_y += 30;
             } else {
-              int x_offset = cal_start_x + 10;
+              int x_offset = calendar_start_x + 10;
 
               const size_t WRAP_AT = 38;
               const size_t SECOND_LINE_MAX = 36;
@@ -443,7 +453,7 @@ display:
           }
         }
       } else {
-        it.print(cal_start_x, 15, id(font_regular), "Loading calendar...");
+        it.print(calendar_start_x, 15, id(font_regular), "Ładowanie kalendarza...");
       }
 
       // ============================================
@@ -451,9 +461,9 @@ display:
       // ============================================
       
       snprintf(date_buffer, sizeof(date_buffer), "%s, %d %s",
-               days_names_full[now.day_of_week - 1],
+               full_day_names[now.day_of_week - 1],
                now.day_of_month,
-               names_of_months[now.month - 1]);
+               month_names[now.month - 1]);
       
       int date_text_width = 0;
       int date_x_offset = 0;
@@ -476,121 +486,125 @@ display:
       
       it.print(date_x, top_right_y, id(font_bold),  date_buffer);
       
-      float temp_syngeos_outside = atof(id(syngeos_id_7755_temperature).state.c_str());
-      temp_syngeos_outside = ceil(temp_syngeos_outside * 10) / 10.0;
-      std::string current_weather = id(openmeteodom).state;
+      float outdoor_temperature_value = id(outdoor_temperature).state;
+      outdoor_temperature_value = ceil(outdoor_temperature_value * 10) / 10.0;
+      std::string current_weather_condition = id(current_weather_entity).state;
       // outside
-      it.printf(top_right_start_x + 5, top_right_y + 47, id(font_weather_icons), "%s", weather_icon(current_weather).c_str());
-      it.printf(top_right_start_x + 43, top_right_y + 50, id(font_24_bold500), "%.1f °C, %s", temp_syngeos_outside, weather_text(current_weather).c_str());     
+      it.printf(top_right_start_x + 5, top_right_y + 47, id(font_weather_icons), "%s", weather_icon(current_weather_condition).c_str());
+      it.printf(top_right_start_x + 43, top_right_y + 50, id(font_24_bold500), "%.1f °C, %s", outdoor_temperature_value, weather_text(current_weather_condition).c_str());     
 
-      if (id(weather_data).has_state()) {
-        std::string wcontent = id(weather_data).state;
+      if (id(weather_forecast_text).has_state()) {
+        std::string weather_content = id(weather_forecast_text).state;
 
-        struct WDay {
+        struct ForecastDay {
           std::string condition;
           float high;
           float low;
           float precipitation;
         };
-        WDay days[3];
-        int day_count = 0;
+        ForecastDay forecast_days[3];
+        int forecast_day_count = 0;
 
-        size_t wstart = 0;
-        size_t wend = 0;
-        while (day_count < 3) {
-          wend = wcontent.find('\n', wstart);
-          std::string wline = (wend == std::string::npos)
-            ? wcontent.substr(wstart)
-            : wcontent.substr(wstart, wend - wstart);
+        size_t weather_start = 0;
+        size_t weather_end = 0;
+        while (forecast_day_count < 3) {
+          weather_end = weather_content.find('\n', weather_start);
+          std::string weather_line = (weather_end == std::string::npos)
+            ? weather_content.substr(weather_start)
+            : weather_content.substr(weather_start, weather_end - weather_start);
 
-          size_t p1 = wline.find('|');
-          size_t p2 = wline.find('|', p1 + 1);
-          size_t p3 = wline.find('|', p2 + 1);
+          size_t p1 = weather_line.find('|');
+          size_t p2 = weather_line.find('|', p1 + 1);
+          size_t p3 = weather_line.find('|', p2 + 1);
           if (p1 != std::string::npos && p2 != std::string::npos && p3 != std::string::npos) {
-            days[day_count].condition = wline.substr(0, p1);
-            days[day_count].high = atof(wline.substr(p1 + 1, p2 - p1 - 1).c_str());
-            days[day_count].low  = atof(wline.substr(p2 + 1).c_str());
-            days[day_count].precipitation = atof(wline.substr(p3 + 1).c_str());
-            day_count++;
+            forecast_days[forecast_day_count].condition = weather_line.substr(0, p1);
+            forecast_days[forecast_day_count].high = atof(weather_line.substr(p1 + 1, p2 - p1 - 1).c_str());
+            forecast_days[forecast_day_count].low  = atof(weather_line.substr(p2 + 1, p3 - p2 - 1).c_str());
+            forecast_days[forecast_day_count].precipitation = atof(weather_line.substr(p3 + 1).c_str());
+            forecast_day_count++;
           }
 
-          if (wend == std::string::npos) break;
-          wstart = wend + 1;
+          if (weather_end == std::string::npos) break;
+          weather_start = weather_end + 1;
         }
-        int weather_area_w = center_x - 15;
-        int col_width = weather_area_w / 3;
-        int col_start = center_x + 00;
+        int weather_area_width = center_x - 15;
+        int column_width = weather_area_width / 3;
+        int column_start = center_x + 00;
 
-        for (int i = 0; i < day_count; i++) {
-          int x = col_start + (i * col_width);
-          int future_dow = (now.day_of_week - 1 + i) % 7;
-          const char* day = (i == 0) ? "Dziś" : day_names[future_dow];
+        for (int i = 0; i < forecast_day_count; i++) {
+          int x = column_start + (i * column_width);
+          int future_day_index = (now.day_of_week - 1 + i) % 7;
+          const char* day = (i == 0) ? "Dziś" : short_day_names[future_day_index];
 
           it.print(x + 30,  top_right_y + 100,      id(font_22_bold),    day);
-          it.print(x + 33,  top_right_y + 100 + 25, id(font_weather_icons), weather_icon(days[i].condition).c_str());
-          it.printf(x + 20, top_right_y + 100 + 55, id(font_22_bold),    "%.0f/%.0f °C", days[i].high, days[i].low);
-          it.printf(x + 20, top_right_y + 100 + 90, id(font_22_bold), "%.1f mm", days[i].precipitation);
+          it.print(x + 33,  top_right_y + 100 + 25, id(font_weather_icons), weather_icon(forecast_days[i].condition).c_str());
+          it.printf(x + 20, top_right_y + 100 + 55, id(font_22_bold),    "%.0f/%.0f °C", forecast_days[i].high, forecast_days[i].low);
+          it.printf(x + 20, top_right_y + 100 + 90, id(font_22_bold), "%.1f mm", forecast_days[i].precipitation);
         }
       } else {
-        it.print(top_right_start_x + 10, top_right_y + 100, id(font_regular), "Loading...");
+        it.print(top_right_start_x + 10, top_right_y + 100, id(font_regular), "Ładowanie...");
       }
 
       // ============================================
       // BOTTOM RIGHT: Weather (left) + Battery/Time (right) side by side
       // ============================================
-      it.line(center_x, right_down_y - 10, 800, right_down_y - 10);
+      it.line(center_x, room_panel_y - 10, 800, room_panel_y - 10);
       it.line(center_x, bottom_panel_y - 10, 800, bottom_panel_y - 10);
-      it.line(batt_col_x, bottom_panel_y - 10, batt_col_x, 480);
+      it.line(battery_column_x, bottom_panel_y - 10, battery_column_x, 480);
+      it.line(shopping_column_x, bottom_panel_y -10, shopping_column_x, 480);
 
       // living room
-      it.printf(top_right_start_x + 10, right_down_y - 2, id(font_room_icons), "\U000F156D");  // living room
-      it.printf(top_right_start_x + 50, right_down_y, id(font_regular), "%s °C", id(temperatura_salon_sonof_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, right_down_y - 2, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, right_down_y, id(font_regular), "%s %%", id(temperatura_salon_sonof_humidity).state.c_str());     
+      it.printf(top_right_start_x + 10, room_panel_y - 2, id(font_room_icons), "\U000F156D");  // living room
+      it.printf(top_right_start_x + 50, room_panel_y, id(font_regular), "%.1f °C", id(living_room_temperature).state);     
+      it.printf(top_right_start_x + 190, room_panel_y - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, room_panel_y, id(font_regular), "%.0f %%", id(living_room_humidity).state);     
 
       // bedroom
-      it.printf(top_right_start_x + 10, right_down_y + 40 - 2, id(font_room_icons), "\U000F0099");  // bedroom
-      it.printf(top_right_start_x + 50, right_down_y + 40, id(font_regular), "%s °C", id(bedroom_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, right_down_y + 40 - 2, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, right_down_y + 40, id(font_regular), "%s %%", id(bedroom_temperature_humidity).state.c_str());     
+      it.printf(top_right_start_x + 10, room_panel_y + 40 - 2, id(font_room_icons), "\U000F0099");  // bedroom
+      it.printf(top_right_start_x + 50, room_panel_y + 40, id(font_regular), "%.1f °C", id(bedroom_temperature).state);     
+      it.printf(top_right_start_x + 190, room_panel_y + 40 - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, room_panel_y + 40, id(font_regular), "%.0f %%", id(bedroom_humidity).state);     
 
-      // childroom
-      it.printf(top_right_start_x + 10, right_down_y + 80 - 2, id(font_room_icons), "\U000F18FB");  // childroom
-      it.printf(top_right_start_x + 50, right_down_y + 80, id(font_regular), "%s °C", id(child_room_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, right_down_y + 80 - 2, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, right_down_y + 80, id(font_regular), "%s %%", id(child_room_temperature_humidity).state.c_str());     
+      // child room
+      it.printf(top_right_start_x + 10, room_panel_y + 80 - 2, id(font_room_icons), "\U000F18FB");  // child room
+      it.printf(top_right_start_x + 50, room_panel_y + 80, id(font_regular), "%.1f °C", id(child_room_temperature).state);     
+      it.printf(top_right_start_x + 190, room_panel_y + 80 - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, room_panel_y + 80, id(font_regular), "%.0f %%", id(child_room_humidity).state);     
 
       // bathroom
-      it.printf(top_right_start_x + 10, right_down_y + 120 - 2, id(font_room_icons), "\U000F09A0");  // bathroom
-      it.printf(top_right_start_x + 50, right_down_y + 120, id(font_regular), "%s °C", id(bathroom_temperature).state.c_str());     
-      it.printf(top_right_start_x + 190, right_down_y + 120 - 2, id(font_weather_icons), "\U000F058E");  // humidity
-      it.printf(top_right_start_x + 230, right_down_y + 120, id(font_regular), "%s %%", id(bathroom_temperature_humidity).state.c_str());     
+      it.printf(top_right_start_x + 10, room_panel_y + 120 - 2, id(font_room_icons), "\U000F09A0");  // bathroom
+      it.printf(top_right_start_x + 50, room_panel_y + 120, id(font_regular), "%.1f °C", id(bathroom_temperature).state);     
+      it.printf(top_right_start_x + 190, room_panel_y + 120 - 2, id(font_weather_icons), "\U000F058E");  // humidity
+      it.printf(top_right_start_x + 230, room_panel_y + 120, id(font_regular), "%.0f %%", id(bathroom_humidity).state);     
 
       // ============================================
       // BATTERY + PM
       // ============================================
-      int batt_x = batt_col_x + 8;
-      int batt_y = bottom_panel_y + 4;
-      int pm_panel = top_right_start_x + 10;
+      int battery_x = battery_column_x + 8;
+      int battery_y = bottom_panel_y + 4;
+      int pm_panel_x = top_right_start_x + 10;
+      int shopping_panel_x = shopping_column_x + 10;
 
-      it.printf(pm_panel, batt_y,  id(font_bold_small),   "PM 2.5: %.0f %%", id(syngeos_id_7755_pm2_5_percent).state);
-      it.printf(pm_panel, batt_y + 30,  id(font_bold_small),   "PM 10:  %.0f %%", id(syngeos_id_7755_pm10_percent).state);
+      it.printf(pm_panel_x, battery_y,  id(font_bold_small),   "PM 2.5: %.0f %%", id(outdoor_pm2_5_percent).state);
+      it.printf(pm_panel_x, battery_y + 30,  id(font_bold_small),   "PM 10:  %.0f %%", id(outdoor_pm10_percent).state);
+
+      it.printf(shopping_panel_x, battery_y, id(font_bold_small), "Zakupy: %.0f", id(shopping_list_active_items).state);
         
       if (id(battery_level).has_state()) {
         float pct = id(battery_level).state;
-        std::string batt_icon;
-        if      (pct >= 95) batt_icon = "\U000F0079";
-        else if (pct >= 85) batt_icon = "\U000F0082";
-        else if (pct >= 75) batt_icon = "\U000F0081";
-        else if (pct >= 65) batt_icon = "\U000F0080";
-        else if (pct >= 55) batt_icon = "\U000F007F";
-        else if (pct >= 45) batt_icon = "\U000F007E";
-        else if (pct >= 35) batt_icon = "\U000F007D";
-        else if (pct >= 25) batt_icon = "\U000F007C";
-        else if (pct >= 15) batt_icon = "\U000F007B";
-        else if (pct >= 5)  batt_icon = "\U000F007A";
-        else                batt_icon = "\U000F10CD";
+        std::string battery_icon;
+        if      (pct >= 95) battery_icon = "\U000F0079";
+        else if (pct >= 85) battery_icon = "\U000F0082";
+        else if (pct >= 75) battery_icon = "\U000F0081";
+        else if (pct >= 65) battery_icon = "\U000F0080";
+        else if (pct >= 55) battery_icon = "\U000F007F";
+        else if (pct >= 45) battery_icon = "\U000F007E";
+        else if (pct >= 35) battery_icon = "\U000F007D";
+        else if (pct >= 25) battery_icon = "\U000F007C";
+        else if (pct >= 15) battery_icon = "\U000F007B";
+        else if (pct >= 5)  battery_icon = "\U000F007A";
+        else                battery_icon = "\U000F10CD";
 
-        it.print(batt_x + 45, batt_y + 25,  id(font_battery_icon), batt_icon.c_str());
-        it.printf(batt_x + 77, batt_y + 30,  id(font_small),   "%.0f%%", pct);
+        it.print(battery_x + 45, battery_y + 25,  id(font_battery_icon), battery_icon.c_str());
+        it.printf(battery_x + 77, battery_y + 30,  id(font_small),   "%.0f%%", pct);
       }

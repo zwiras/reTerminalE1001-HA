@@ -1,0 +1,137 @@
+template:
+  - trigger:
+      - platform: time_pattern
+        minutes: "/3"
+      - platform: homeassistant
+        event: start
+      #- platform: event
+      #  event_type: "epaper_refresh"
+    action:
+      - service: calendar.get_events
+        target:
+          entity_id:
+            - calendar.wspolny_kalendarz
+        data:
+          duration:
+            days: 7
+        response_variable: cal_raw
+    sensor:
+      - name: "Epaper Calendar Text"
+        unique_id: epaper_calendar_text
+        state: "{{ now().strftime('%H:%M:%S') }}"
+        attributes:
+          content: >-
+            {%- set ns = namespace(events=[], current_day='', lines=[]) -%}
+            {%- set today = now().date() -%}
+            {%- for calendar_id, calendar_data in cal_raw.items() -%}
+              {%- for calendar_event in calendar_data.events -%}
+                {%- if as_datetime(calendar_event.start).date() >= today -%}
+                  {%- set ns.events = ns.events + [calendar_event] -%}
+                {%- endif -%}
+              {%- endfor -%}
+            {%- endfor -%}
+            {%- set sorted_events = ns.events | sort(attribute='start') -%}
+            {%- set weekdays = [
+              'Poniedziałek',
+              'Wtorek',
+              'Środa',
+              'Czwartek',
+              'Piątek',
+              'Sobota',
+              'Niedziela'
+            ] -%}
+            {%- for calendar_event in sorted_events[:14] -%}
+              {%- set start = as_datetime(calendar_event.start) -%}
+              {%- set day_name = weekdays[start.weekday()] -%}
+              {%- set date_str = start.strftime('%d/%m') -%}
+              {%- set day_key = start.strftime('%Y-%m-%d') -%}
+              {%- if day_key != ns.current_day -%}
+                {%- set ns.current_day = day_key -%}
+                {%- set ns.lines = ns.lines + [day_name ~ '    ' ~ date_str] -%}
+              {%- endif -%}
+              {%- set is_all_day = calendar_event.all_day | default(false) -%}
+              {%- set time = '' if is_all_day else start.strftime('%H:%M') -%}
+
+              {%- set ns.lines = ns.lines + [time ~ ' ' ~ calendar_event.summary] -%}
+            {%- endfor -%}
+            {{ ns.lines | join('\n') }}
+            
+  - trigger:
+      - platform: time_pattern
+        minutes: "/3"
+      - platform: homeassistant
+        event: start
+     # - platform: event
+     #   event_type: "epaper_refresh"
+    action:
+      - service: weather.get_forecasts
+        target:
+          entity_id: weather.openmeteodom
+        data:
+          type: daily
+        response_variable: weather_raw
+    sensor:
+      - name: "Epaper Weather Text"
+        unique_id: epaper_weather_text
+        state: "{{ now().strftime('%H:%M:%S') }}"
+        attributes:
+          content: >-
+            {%- set f = weather_raw['weather.openmeteodom'].forecast -%}
+            {%- set ns = namespace(lines=[]) -%}
+            {%- for i in range(3) -%}
+              {%- set ns.lines = ns.lines + [f[i].condition ~ '|' ~ f[i].temperature ~ '|' ~ f[i].templow ~ '|' ~ f[i].precipitation] -%}
+            {%- endfor -%}
+            {{ ns.lines | join('\n') }}
+    
+  - sensor:
+      - name: "Shopping List Active Items"
+        unique_id: shopping_list_active_items
+        state: "{{ states('todo.lista_zakupow') | int(0) }}"
+        unit_of_measurement: "items"
+
+      - name: syngeos_id_7755_temperature
+        unique_id: syngeos_id_7755_temperature
+        unit_of_measurement: "°C"
+        device_class: temperature
+        state: >
+          {% set s = state_attr('sensor.syngeos_id_7755', 'sensors') %}
+          {% if s and s|length > 0 and s[0]['data']|length > 0 %}
+            {{ s[0]['data'][0]['value'] }}
+          {% else %}
+            unknown
+          {% endif %}
+          
+      - name: syngeos_id_7755_humidity
+        unique_id: syngeos_id_7755_humidity
+        unit_of_measurement: "%"
+        device_class: humidity
+        state: >
+          {% set s = state_attr('sensor.syngeos_id_7755', 'sensors') %}
+          {% if s and s|length > 1 and s[1]['data']|length > 0 %}
+            {{ s[1]['data'][0]['value'] }}
+          {% else %}
+            unknown
+          {% endif %}
+          
+      - name: syngeos_id_7755_pm2_5_percent
+        unique_id: syngeos_id_7755_pm2_5_percent
+        unit_of_measurement: "%"
+        state: >
+          {% set s = state_attr('sensor.syngeos_id_7755', 'sensors') %}
+          {% if s and s|length > 3 and s[3]['data']|length > 0 %}
+            {{ ((s[3]['data'][0]['value'] | float) / 15 * 100) | round(0) }}
+          {% else %}
+            unknown
+          {% endif %}
+        
+      - name: syngeos_id_7755_pm10_percent
+        unique_id: syngeos_id_7755_pm10_percent
+        unit_of_measurement: "%"
+        state: >
+          {% set s = state_attr('sensor.syngeos_id_7755', 'sensors') %}
+          {% if s and s|length > 4 and s[4]['data']|length > 0 %}
+            {{ ((s[4]['data'][0]['value'] | float) / 45 * 100) | round(0) }}
+          {% else %}
+            unknown
+          {% endif %}
+          
