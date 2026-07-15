@@ -128,6 +128,13 @@ font:
       - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
       - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
       - ".,:-/%° "
+  - file: "gfonts://Roboto"
+    id: font_16_regular
+    size: 16
+    glyphs:
+      - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
+      - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
+      - ".,:-/%° "
   - file: "fonts/materialdesignicons-webfont.ttf"
     id: font_weather_icons
     size: 30
@@ -266,6 +273,11 @@ sensor:
     id: shopping_list_active_items
     internal: true
 
+  - platform: homeassistant
+    entity_id: sensor.todo_active_items
+    id: todo_active_items
+    internal: true
+
 text_sensor:
   - platform: homeassistant
     name: "Calendar Data"
@@ -279,6 +291,13 @@ text_sensor:
     entity_id: sensor.epaper_weather_text
     attribute: content
     id: weather_forecast_text
+    internal: true
+
+  - platform: homeassistant
+    name: "Todo Items"
+    entity_id: sensor.todo_active_items
+    attribute: content
+    id: todo_items_text
     internal: true
 
   - platform: homeassistant
@@ -311,13 +330,16 @@ display:
       int center_x = 405;
       int calendar_start_x = left_margin;
       int current_y = 15;
-      int content_bottom = 470;
       int line_height = 26;
       int right_margin = center_x + 15;
       int top_right_start_x = right_margin;
       int top_right_y = 15;
       int room_panel_y = 255;
       int bottom_panel_y = 420;
+      int bottom_separator_y = bottom_panel_y - 10;
+      int content_bottom = bottom_separator_y - 8;
+      int todo_start_y = bottom_panel_y - 4;
+      int todo_line_height = 16;
       char date_buffer[64];
       auto now = id(homeassistant_time).now();
       int shopping_column_x = 540;
@@ -411,6 +433,7 @@ display:
 
           if (!line.empty()) {
             if (line.find(':') == std::string::npos && line.find('/') != std::string::npos) {
+              if (current_y + 30 > content_bottom) break;
               it.print(calendar_start_x, current_y, id(font_bold), line.c_str());
               current_y += 30;
             } else {
@@ -442,10 +465,11 @@ display:
                 l2 = l2.substr(0, SECOND_LINE_MAX - 3) + "...";
               }
 
+              if (current_y + line_height > content_bottom) break;
               it.print(x_offset, current_y, id(font_regular), l1.c_str());
               current_y += line_height;
 
-              if (!l2.empty() && current_y < content_bottom) {
+              if (!l2.empty() && current_y + line_height <= content_bottom) {
                 it.print(x_offset + 12, current_y, id(font_regular), l2.c_str());
                 current_y += line_height;
               }
@@ -456,6 +480,42 @@ display:
         it.print(calendar_start_x, 15, id(font_regular), "Ładowanie kalendarza...");
       }
 
+      // ============================================
+      // BATTERY + PM + TODO
+      // ============================================
+
+      if (id(todo_items_text).has_state()) {
+        std::string todo_content = id(todo_items_text).state;
+        int todo_rows = (480 - todo_start_y) / todo_line_height;
+        if (todo_rows < 1) todo_rows = 1;
+        int todo_column_width = (center_x - (left_margin * 2)) / 2;
+        int todo_max_items = todo_rows * 2;
+        int todo_index = 0;
+        size_t todo_start = 0;
+
+        while (todo_index < todo_max_items && todo_start < todo_content.length()) {
+          size_t todo_end = todo_content.find('\n', todo_start);
+          std::string todo_line = (todo_end == std::string::npos)
+            ? todo_content.substr(todo_start)
+            : todo_content.substr(todo_start, todo_end - todo_start);
+
+          if (!todo_line.empty()) {
+            if (todo_line.length() > 25) todo_line = todo_line.substr(0, 22) + "...";
+
+            int todo_column = todo_index / todo_rows;
+            int todo_row = todo_index % todo_rows;
+            int todo_x = left_margin + (todo_column * todo_column_width);
+            int todo_y = todo_start_y + (todo_row * todo_line_height);
+
+            it.printf(todo_x, todo_y, id(font_16_regular), "- %s", todo_line.c_str());
+            todo_index++;
+          }
+
+          if (todo_end == std::string::npos) break;
+          todo_start = todo_end + 1;
+        }
+      }
+        
       // ============================================
       // TOP RIGHT
       // ============================================
@@ -549,9 +609,9 @@ display:
       // BOTTOM RIGHT: Weather (left) + Battery/Time (right) side by side
       // ============================================
       it.line(center_x, room_panel_y - 10, 800, room_panel_y - 10);
-      it.line(center_x, bottom_panel_y - 10, 800, bottom_panel_y - 10);
-      it.line(battery_column_x, bottom_panel_y - 10, battery_column_x, 480);
-      it.line(shopping_column_x, bottom_panel_y -10, shopping_column_x, 480);
+      it.line(0, bottom_separator_y, 800, bottom_separator_y);
+      it.line(battery_column_x, bottom_separator_y, battery_column_x, 480);
+      it.line(shopping_column_x, bottom_separator_y, shopping_column_x, 480);
 
       // living room
       it.printf(top_right_start_x + 10, room_panel_y - 2, id(font_room_icons), "\U000F156D");  // living room
@@ -589,7 +649,8 @@ display:
       it.printf(pm_panel_x, battery_y + 30,  id(font_bold_small),   "PM 10:  %.0f %%", id(outdoor_pm10_percent).state);
 
       it.printf(shopping_panel_x, battery_y, id(font_bold_small), "Zakupy: %.0f", id(shopping_list_active_items).state);
-        
+      it.printf(shopping_panel_x, battery_y + 30, id(font_bold_small), "TODO: %.0f", id(todo_active_items).state);
+
       if (id(battery_level).has_state()) {
         float pct = id(battery_level).state;
         std::string battery_icon;

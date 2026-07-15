@@ -100,7 +100,7 @@ template:
           {% else %}
             unknown
           {% endif %}
-          
+
       - name: syngeos_id_7755_humidity
         unique_id: syngeos_id_7755_humidity
         unit_of_measurement: "%"
@@ -112,7 +112,7 @@ template:
           {% else %}
             unknown
           {% endif %}
-          
+
       - name: syngeos_id_7755_pm2_5_percent
         unique_id: syngeos_id_7755_pm2_5_percent
         unit_of_measurement: "%"
@@ -123,7 +123,7 @@ template:
           {% else %}
             unknown
           {% endif %}
-        
+
       - name: syngeos_id_7755_pm10_percent
         unique_id: syngeos_id_7755_pm10_percent
         unit_of_measurement: "%"
@@ -134,4 +134,33 @@ template:
           {% else %}
             unknown
           {% endif %}
+
+  - trigger:
+      - platform: time_pattern
+        minutes: "/3"
+      - platform: homeassistant
+        event: start
+      - platform: state
+        entity_id: todo.todo
+    action:
+      - service: todo.get_items
+        target:
+          entity_id: todo.todo
+        data:
+          status: needs_action
+        response_variable: todo_raw
+    sensor:
+      - name: "Todo Active Items"
+        unique_id: todo_active_items
+        state: >-
+          {% set items = todo_raw['todo.todo']['items'] if todo_raw is defined and 'todo.todo' in todo_raw else [] %}
+          {{ items | count }}
+        unit_of_measurement: "items"
+        attributes:
+          items: >-
+            {% set items = todo_raw['todo.todo']['items'] if todo_raw is defined and 'todo.todo' in todo_raw else [] %}
+            {{ items | map(attribute='summary') | list }}
+          content: >-
+            {% set items = todo_raw['todo.todo']['items'] if todo_raw is defined and 'todo.todo' in todo_raw else [] %}
+            {{ items | map(attribute='summary') | list | join('\n') }}
           
