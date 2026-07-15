@@ -40,7 +40,7 @@ logger:
 
 api:
   encryption:
-    key: "***"
+    key: !secret reterminal_e1001__api_encryption_key
 
 ota:
   - platform: esphome
@@ -54,7 +54,7 @@ wifi:
   power_save_mode: LIGHT
   ap:
     ssid: reTerminal E100 Fallback Hotspot
-    password: "***"
+    password: !secret reterminal_e1001__fallback_ap_password
 
 # Deep sleep: 2 hours between refreshes, or wake instantly with green button
 deep_sleep:
