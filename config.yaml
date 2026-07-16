@@ -24,16 +24,22 @@ esphome:
           } else {
             id(current_page) = 0;
           }
-      # Wait until WiFi + HA API are both ready
-      - wait_until:
+      # Page 1 needs fresh HA data. Page 2 can be drawn from cached hourly weather.
+      - if:
           condition:
-            and:
-              - wifi.connected:
-              - api.connected:
-                  state_subscription_only: true
-          timeout: 30s
-      # Give HA enough time to push the refreshed sensor states before drawing.
-      - delay: 5s
+            lambda: |-
+              return id(current_page) == 0;
+          then:
+            - wifi.enable:
+            - wait_until:
+                condition:
+                  and:
+                    - wifi.connected:
+                    - api.connected:
+                        state_subscription_only: true
+                timeout: 30s
+            # Give HA enough time to push the refreshed sensor states before drawing.
+            - delay: 5s
       # Refresh the display
       - component.update: epaper_display
       # Keep the device awake briefly so the built-in buttons can switch pages.
@@ -59,6 +65,7 @@ ota:
 wifi:
   ssid: !secret wifi_ssid
   password: !secret wifi_password
+  enable_on_boot: false
   # Skips the initial scan, which shortens wake time when the AP/SSID is stable.
   fast_connect: true
   power_save_mode: LIGHT
@@ -85,6 +92,31 @@ globals:
     type: int
     restore_value: no
     initial_value: '0'
+  - id: cached_hourly_weather_text
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 254
+    initial_value: '""'
+  - id: cached_hourly_weather_text_2
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 254
+    initial_value: '""'
+  - id: cached_hourly_weather_text_3
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 254
+    initial_value: '""'
+  - id: cached_hourly_weather_text_4
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 254
+    initial_value: '""'
+  - id: cached_hourly_weather_text_5
+    type: std::string
+    restore_value: yes
+    max_restore_data_length: 254
+    initial_value: '""'
 
 script:
   - id: return_to_first_page_timer
@@ -110,6 +142,15 @@ binary_sensor:
       then:
         - lambda: |-
             id(current_page) = 0;
+        - wifi.enable:
+        - wait_until:
+            condition:
+              and:
+                - wifi.connected:
+                - api.connected:
+                    state_subscription_only: true
+            timeout: 30s
+        - delay: 5s
         - component.update: epaper_display
         - script.execute: return_to_first_page_timer
 
@@ -124,7 +165,7 @@ binary_sensor:
     on_press:
       then:
         - lambda: |-
-            id(current_page) = (id(current_page) + 1) % 2;
+            id(current_page) = 1;
         - component.update: epaper_display
         - script.execute: return_to_first_page_timer
 
@@ -139,7 +180,7 @@ binary_sensor:
     on_press:
       then:
         - lambda: |-
-            id(current_page) = (id(current_page) + 2 - 1) % 2;
+            id(current_page) = 1;
         - component.update: epaper_display
         - script.execute: return_to_first_page_timer
 
@@ -377,6 +418,44 @@ text_sensor:
     attribute: content
     id: hourly_weather_text
     internal: true
+    on_value:
+      then:
+        - lambda: |-
+            id(cached_hourly_weather_text) = "";
+            id(cached_hourly_weather_text_2) = "";
+            id(cached_hourly_weather_text_3) = "";
+            id(cached_hourly_weather_text_4) = "";
+            id(cached_hourly_weather_text_5) = "";
+
+            std::string source = x;
+            size_t start = 0;
+            int line_index = 0;
+            while (line_index < 20 && start < source.length()) {
+              size_t end = source.find('\n', start);
+              std::string line = (end == std::string::npos)
+                ? source.substr(start)
+                : source.substr(start, end - start);
+
+              if (!line.empty()) {
+                std::string *target = &id(cached_hourly_weather_text);
+                if (line_index >= 16) {
+                  target = &id(cached_hourly_weather_text_5);
+                } else if (line_index >= 12) {
+                  target = &id(cached_hourly_weather_text_4);
+                } else if (line_index >= 8) {
+                  target = &id(cached_hourly_weather_text_3);
+                } else if (line_index >= 4) {
+                  target = &id(cached_hourly_weather_text_2);
+                }
+
+                if (!target->empty()) *target += "\n";
+                *target += line;
+                line_index++;
+              }
+
+              if (end == std::string::npos) break;
+              start = end + 1;
+            }
 
   - platform: homeassistant
     name: "Todo Items"
@@ -501,12 +580,34 @@ display:
           return (h + 6) % 7;
         };
 
-        if (!id(hourly_weather_text).has_state()) {
-          it.print(20, 20, id(font_regular), "Ładowanie prognozy godzinowej...");
+        std::string hourly_content = "";
+        if (id(hourly_weather_text).has_state() && !id(hourly_weather_text).state.empty()) {
+          hourly_content = id(hourly_weather_text).state;
+        } else {
+          hourly_content = id(cached_hourly_weather_text);
+          if (!id(cached_hourly_weather_text_2).empty()) {
+            if (!hourly_content.empty()) hourly_content += "\n";
+            hourly_content += id(cached_hourly_weather_text_2);
+          }
+          if (!id(cached_hourly_weather_text_3).empty()) {
+            if (!hourly_content.empty()) hourly_content += "\n";
+            hourly_content += id(cached_hourly_weather_text_3);
+          }
+          if (!id(cached_hourly_weather_text_4).empty()) {
+            if (!hourly_content.empty()) hourly_content += "\n";
+            hourly_content += id(cached_hourly_weather_text_4);
+          }
+          if (!id(cached_hourly_weather_text_5).empty()) {
+            if (!hourly_content.empty()) hourly_content += "\n";
+            hourly_content += id(cached_hourly_weather_text_5);
+          }
+        }
+
+        if (hourly_content.empty()) {
+          it.print(20, 20, id(font_regular), "Brak zapisanej prognozy godzinowej");
           return;
         }
 
-        std::string hourly_content = id(hourly_weather_text).state;
         int columns = 5;
         int rows = 4;
         int cell_width = 800 / columns;
