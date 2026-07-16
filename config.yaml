@@ -12,6 +12,18 @@ esphome:
       - delay: 200ms
       - component.update: battery_voltage
       - output.turn_off: bsp_battery_enable
+      # If a side button woke the device, show page 2 immediately after boot.
+      - lambda: |-
+          if (esp_sleep_get_wakeup_cause() == ESP_SLEEP_WAKEUP_EXT1) {
+            uint64_t wakeup_pin_mask = esp_sleep_get_ext1_wakeup_status();
+            if ((wakeup_pin_mask & (1ULL << 4)) || (wakeup_pin_mask & (1ULL << 5))) {
+              id(current_page) = 1;
+            } else {
+              id(current_page) = 0;
+            }
+          } else {
+            id(current_page) = 0;
+          }
       # Wait until WiFi + HA API are both ready
       - wait_until:
           condition:
@@ -19,15 +31,13 @@ esphome:
               - wifi.connected:
               - api.connected:
                   state_subscription_only: true
-          timeout: 20s
-      # Give HA a short moment to push the already refreshed sensor states
-      - delay: 2s
+          timeout: 30s
+      # Give HA enough time to push the refreshed sensor states before drawing.
+      - delay: 5s
       # Refresh the display
       - component.update: epaper_display
-      # Wait for the e-paper refresh cycle to fully complete
-      - delay: 4s
-      # Enter deep sleep — wakes after 2h or instantly on green button press
-      - deep_sleep.enter: deep_sleep_1
+      # Keep the device awake briefly so the built-in buttons can switch pages.
+      - script.execute: return_to_first_page_timer
 
 esp32:
   variant: esp32s3
@@ -56,14 +66,82 @@ wifi:
     ssid: reTerminal E100 Fallback Hotspot
     password: !secret reterminal_e1001__fallback_ap_password
 
-# Deep sleep: 2 hours between refreshes, or wake instantly with green button
+# Deep sleep: 2 hours between refreshes, or wake instantly with any built-in button
 deep_sleep:
   id: deep_sleep_1
   sleep_duration: 2h
-  wakeup_pin:
-    number: GPIO3       # Green button on top of device
-    inverted: true
-  wakeup_pin_mode: INVERT_WAKEUP
+  esp32_ext1_wakeup:
+    pins:
+      - number: GPIO3   # Green button on top of device
+        allow_other_uses: true
+      - number: GPIO4   # Right white button
+        allow_other_uses: true
+      - number: GPIO5   # Left white button
+        allow_other_uses: true
+    mode: ANY_LOW
+
+globals:
+  - id: current_page
+    type: int
+    restore_value: no
+    initial_value: '0'
+
+script:
+  - id: return_to_first_page_timer
+    mode: restart
+    then:
+      - delay: 30s
+      - lambda: |-
+          id(current_page) = 0;
+      - component.update: epaper_display
+      - delay: 4s
+      - deep_sleep.enter: deep_sleep_1
+
+binary_sensor:
+  - platform: gpio
+    pin:
+      number: GPIO3
+      mode: INPUT_PULLUP
+      inverted: true
+      allow_other_uses: true
+    id: page_home_button
+    internal: true
+    on_press:
+      then:
+        - lambda: |-
+            id(current_page) = 0;
+        - component.update: epaper_display
+        - script.execute: return_to_first_page_timer
+
+  - platform: gpio
+    pin:
+      number: GPIO4
+      mode: INPUT_PULLUP
+      inverted: true
+      allow_other_uses: true
+    id: page_next_button
+    internal: true
+    on_press:
+      then:
+        - lambda: |-
+            id(current_page) = (id(current_page) + 1) % 2;
+        - component.update: epaper_display
+        - script.execute: return_to_first_page_timer
+
+  - platform: gpio
+    pin:
+      number: GPIO5
+      mode: INPUT_PULLUP
+      inverted: true
+      allow_other_uses: true
+    id: page_previous_button
+    internal: true
+    on_press:
+      then:
+        - lambda: |-
+            id(current_page) = (id(current_page) + 2 - 1) % 2;
+        - component.update: epaper_display
+        - script.execute: return_to_first_page_timer
 
 # define SPI interface
 spi:
@@ -114,8 +192,8 @@ font:
       - "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ"
       - ".,:-/%° "
     size: 26
-  - file: "gfonts://Roboto@700"
-    id: font_bold_small
+  - file: "gfonts://Roboto@500"
+    id: font_b500_18
     size: 18
     glyphs:
       - "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
@@ -294,6 +372,13 @@ text_sensor:
     internal: true
 
   - platform: homeassistant
+    name: "Hourly Weather Data"
+    entity_id: sensor.epaper_hourly_weather_text
+    attribute: content
+    id: hourly_weather_text
+    internal: true
+
+  - platform: homeassistant
     name: "Todo Items"
     entity_id: sensor.todo_active_items
     attribute: content
@@ -403,6 +488,83 @@ display:
         if (cond == "partlycloudy-rainy")  return "Przelotny deszcz";
         return "Nieznany";
       };
+
+      if (id(current_page) == 1) {
+        auto weekday_from_date = [](int year, int month, int day) -> int {
+          if (month < 3) {
+            month += 12;
+            year -= 1;
+          }
+          int k = year % 100;
+          int j = year / 100;
+          int h = (day + ((13 * (month + 1)) / 5) + k + (k / 4) + (j / 4) + (5 * j)) % 7;
+          return (h + 6) % 7;
+        };
+
+        if (!id(hourly_weather_text).has_state()) {
+          it.print(20, 20, id(font_regular), "Ładowanie prognozy godzinowej...");
+          return;
+        }
+
+        std::string hourly_content = id(hourly_weather_text).state;
+        int columns = 5;
+        int rows = 4;
+        int cell_width = 800 / columns;
+        int cell_height = 480 / rows;
+        int item_index = 0;
+        size_t hourly_start = 0;
+
+        while (item_index < columns * rows && hourly_start < hourly_content.length()) {
+          size_t hourly_end = hourly_content.find('\n', hourly_start);
+          std::string hourly_line = (hourly_end == std::string::npos)
+            ? hourly_content.substr(hourly_start)
+            : hourly_content.substr(hourly_start, hourly_end - hourly_start);
+
+          size_t p1 = hourly_line.find('|');
+          size_t p2 = hourly_line.find('|', p1 + 1);
+          size_t p3 = hourly_line.find('|', p2 + 1);
+          size_t p4 = hourly_line.find('|', p3 + 1);
+
+          if (p1 != std::string::npos && p2 != std::string::npos && p3 != std::string::npos && p4 != std::string::npos) {
+            std::string date_text = hourly_line.substr(0, p1);
+            std::string time_text = hourly_line.substr(p1 + 1, p2 - p1 - 1);
+            std::string condition = hourly_line.substr(p2 + 1, p3 - p2 - 1);
+            float temperature = atof(hourly_line.substr(p3 + 1, p4 - p3 - 1).c_str());
+            float precipitation = atof(hourly_line.substr(p4 + 1).c_str());
+
+            int year = atoi(date_text.substr(0, 4).c_str());
+            int month = atoi(date_text.substr(5, 2).c_str());
+            int day = atoi(date_text.substr(8, 2).c_str());
+            int weekday_index = weekday_from_date(year, month, day);
+
+            int col = item_index % columns;
+            int row = item_index / columns;
+            int x = col * cell_width;
+            int y = row * cell_height;
+            int inner_x = x + 12;
+            int inner_y = y + 10;
+
+            if (col > 0) it.line(x, y + 8, x, y + cell_height - 8);
+            if (row > 0) it.line(x + 8, y, x + cell_width - 8, y);
+
+            it.print(inner_x, inner_y, id(font_16_regular), short_day_names[weekday_index]);
+            it.print(inner_x + 55, inner_y, id(font_22_bold), time_text.c_str());
+            it.print(inner_x + 4, inner_y + 34, id(font_weather_icons), weather_icon(condition).c_str());
+            it.printf(inner_x + 44, inner_y + 36, id(font_b500_18), "%.1f °C", temperature);
+            it.printf(inner_x + 44, inner_y + 68, id(font_16_regular), "%.1f mm", precipitation);
+
+            item_index++;
+          }
+
+          if (hourly_end == std::string::npos) break;
+          hourly_start = hourly_end + 1;
+        }
+
+        if (item_index == 0) {
+          it.print(20, 20, id(font_regular), "Brak prognozy godzinowej");
+        }
+        return;
+      }
       
       // Draw vertical divider
       it.line(center_x, 0, center_x, 480);
@@ -645,11 +807,11 @@ display:
       int pm_panel_x = top_right_start_x + 10;
       int shopping_panel_x = shopping_column_x + 10;
 
-      it.printf(pm_panel_x, battery_y,  id(font_bold_small),   "PM 2.5: %.0f %%", id(outdoor_pm2_5_percent).state);
-      it.printf(pm_panel_x, battery_y + 30,  id(font_bold_small),   "PM 10:  %.0f %%", id(outdoor_pm10_percent).state);
+      it.printf(pm_panel_x, battery_y,  id(font_b500_18),   "PM 2.5: %.0f %%", id(outdoor_pm2_5_percent).state);
+      it.printf(pm_panel_x, battery_y + 30,  id(font_b500_18),   "PM 10:  %.0f %%", id(outdoor_pm10_percent).state);
 
-      it.printf(shopping_panel_x, battery_y, id(font_bold_small), "Zakupy: %.0f", id(shopping_list_active_items).state);
-      it.printf(shopping_panel_x, battery_y + 30, id(font_bold_small), "TODO: %.0f", id(todo_active_items).state);
+      it.printf(shopping_panel_x, battery_y, id(font_b500_18), "Zakupy: %.0f", id(shopping_list_active_items).state);
+      it.printf(shopping_panel_x, battery_y + 30, id(font_b500_18), "TODO: %.0f", id(todo_active_items).state);
 
       if (id(battery_level).has_state()) {
         float pct = id(battery_level).state;

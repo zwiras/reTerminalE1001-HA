@@ -58,7 +58,7 @@ template:
             
   - trigger:
       - platform: time_pattern
-        minutes: "/3"
+        minutes: "/15"
       - platform: homeassistant
         event: start
      # - platform: event
@@ -80,6 +80,41 @@ template:
             {%- set ns = namespace(lines=[]) -%}
             {%- for i in range(3) -%}
               {%- set ns.lines = ns.lines + [f[i].condition ~ '|' ~ f[i].temperature ~ '|' ~ f[i].templow ~ '|' ~ f[i].precipitation] -%}
+            {%- endfor -%}
+            {{ ns.lines | join('\n') }}
+
+  - trigger:
+      - platform: time_pattern
+        minutes: "/15"
+      - platform: homeassistant
+        event: start
+     # - platform: event
+     #   event_type: "epaper_refresh"
+    action:
+      - service: weather.get_forecasts
+        target:
+          entity_id: weather.openmeteodom
+        data:
+          type: hourly
+        response_variable: weather_hourly_raw
+    sensor:
+      - name: "Epaper Hourly Weather Text"
+        unique_id: epaper_hourly_weather_text
+        state: "{{ now().strftime('%H:%M:%S') }}"
+        attributes:
+          content: >-
+            {%- set f = weather_hourly_raw['weather.openmeteodom'].forecast | default([]) -%}
+            {%- set ns = namespace(lines=[]) -%}
+            {%- for hour in f[:20] -%}
+              {%- set dt = as_local(as_datetime(hour.datetime)) -%}
+              {%- set line = [
+                dt.strftime('%Y-%m-%dT%H:%M'),
+                dt.strftime('%H:%M'),
+                hour.condition,
+                hour.temperature | float(0) | round(1),
+                hour.precipitation | float(0) | round(1)
+              ] | join('|') -%}
+              {%- set ns.lines = ns.lines + [line] -%}
             {%- endfor -%}
             {{ ns.lines | join('\n') }}
     
