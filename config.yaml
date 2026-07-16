@@ -649,9 +649,9 @@ display:
             if (row > 0) it.line(x + 8, y, x + cell_width - 8, y);
 
             it.print(inner_x, inner_y, id(font_16_regular), short_day_names[weekday_index]);
-            it.print(inner_x + 55, inner_y, id(font_22_bold), time_text.c_str());
+            it.print(inner_x + 44, inner_y, id(font_22_bold), time_text.c_str());
             it.print(inner_x + 4, inner_y + 34, id(font_weather_icons), weather_icon(condition).c_str());
-            it.printf(inner_x + 44, inner_y + 36, id(font_b500_18), "%.1f °C", temperature);
+            it.printf(inner_x + 44, inner_y + 36, id(font_22_bold), "%.1f °C", temperature);
             it.printf(inner_x + 44, inner_y + 68, id(font_16_regular), "%.1f mm", precipitation);
 
             item_index++;
