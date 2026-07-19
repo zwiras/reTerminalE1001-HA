@@ -123,6 +123,16 @@ script:
     mode: restart
     then:
       - delay: 30s
+      - wifi.enable:
+      - wait_until:
+          condition:
+            and:
+              - wifi.connected:
+              - api.connected:
+                  state_subscription_only: true
+          timeout: 30s
+      # Give HA enough time to push the refreshed sensor states before drawing page 1.
+      - delay: 5s
       - lambda: |-
           id(current_page) = 0;
       - component.update: epaper_display
@@ -328,13 +338,9 @@ sensor:
       return pct;
 
   - platform: homeassistant
-    entity_id: sensor.syngeos_id_7755_temperature
+    entity_id: weather.openmeteodom
+    attribute: temperature
     id: outdoor_temperature
-    internal: true
-
-  - platform: homeassistant
-    entity_id: sensor.syngeos_id_7755_humidity
-    id: outdoor_humidity
     internal: true
 
   - platform: homeassistant
