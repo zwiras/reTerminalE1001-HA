@@ -34,10 +34,7 @@ The built-in buttons are configured as page controls and deep-sleep wake sources
 
 If the device wakes from deep sleep using `GPIO4` or `GPIO5`, it skips Wi-Fi/API waiting and draws page 2 from cached hourly weather data.
 
-If `GPIO3` is pressed:
-
-- from page 2: it returns quickly to page 1 without waiting for Wi-Fi/API,
-- from page 1: it performs a full refresh path with Wi-Fi/API wait and redraws page 1 with fresh Home Assistant data.
+If `GPIO3` is pressed, it switches to page 1, enables Wi-Fi, waits for Wi-Fi/API connection, waits a few extra seconds for Home Assistant states, and then redraws the display.
 
 ## Power Saving
 
@@ -52,6 +49,7 @@ The ESPHome config is built around short wake cycles:
 - Wi-Fi enabled only when fresh Home Assistant data is needed.
 
 The default deep-sleep interval is 2 hours. After page interaction, a timer returns to page 1 and enters deep sleep again.
+Before the automatic return from page 2, the device enables Wi-Fi and waits for Home Assistant data so page 1 is less likely to be redrawn with unloaded sensor values.
 
 ## Cached Hourly Forecast
 
@@ -78,7 +76,8 @@ After a fresh flash or cache reset, the device must boot once through the normal
 - `sensor.epaper_hourly_weather_text` - up to 20 hourly forecast records.
 - `sensor.shopping_list_active_items` - active shopping list count.
 - `sensor.todo_active_items` - active todo count plus todo item list in attributes.
-- Syngeos-derived sensors for temperature, humidity, PM2.5 percent, and PM10 percent.
+- `weather.openmeteodom` - current weather condition and current outdoor temperature from the `temperature` attribute.
+- Syngeos-derived sensors for PM2.5 percent and PM10 percent.
 
 Hourly forecast lines use this pipe-separated format:
 
@@ -123,3 +122,13 @@ esphome config reTerminalE1001_config.yaml
 ```
 
 Then compile and upload using your normal ESPHome workflow.
+
+## Screenshots
+
+Page 1:
+
+![Main dashboard](reTerminal_page1.JPG)
+
+Page 2:
+
+![Hourly weather dashboard](reTerminal_page2.JPG)
