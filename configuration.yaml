@@ -12,8 +12,8 @@ template:
           entity_id:
             - calendar.wspolny_kalendarz
         data:
-          duration:
-            days: 7
+          start_date_time: "{{ (today_at('00:00') - timedelta(days=14)).isoformat() }}"
+          end_date_time: "{{ (today_at('00:00') + timedelta(days=8)).isoformat() }}"
         response_variable: cal_raw
     sensor:
       - name: "Epaper Calendar Text"
@@ -21,16 +21,42 @@ template:
         state: "{{ now().strftime('%H:%M:%S') }}"
         attributes:
           content: >-
-            {%- set ns = namespace(events=[], current_day='', lines=[]) -%}
+            {%- set ns = namespace(items=[], current_day='', lines=[]) -%}
             {%- set today = now().date() -%}
+            {%- set now_ts = as_timestamp(now()) -%}
+            {%- set today_start = as_timestamp(today_at('00:00')) -%}
             {%- for calendar_id, calendar_data in cal_raw.items() -%}
               {%- for calendar_event in calendar_data.events -%}
-                {%- if as_datetime(calendar_event.start).date() >= today -%}
-                  {%- set ns.events = ns.events + [calendar_event] -%}
+                {%- set start_text = calendar_event.start | string -%}
+                {%- set end_text_raw = calendar_event.end | string -%}
+                {%- set is_all_day = 'T' not in start_text and 'T' not in end_text_raw -%}
+                {%- set start = as_datetime((start_text ~ 'T00:00:00') if is_all_day else start_text) -%}
+                {%- set end = as_datetime((end_text_raw ~ 'T00:00:00') if is_all_day else end_text_raw) -%}
+                {%- set display_end_ts = as_timestamp(end) + (86399 if is_all_day else 0) -%}
+                {%- if display_end_ts >= (today_start if is_all_day else now_ts) -%}
+                  {%- set display_start = today if start.date() < today and display_end_ts >= today_start else start.date() -%}
+                  {%- set started_before_today = start.date() < today -%}
+                  {%- set sort_time = '00:00' if started_before_today else start.strftime('%H:%M') -%}
+                  {%- if is_all_day -%}
+                    {%- set end_text = display_end_ts | timestamp_custom('%d/%m 23:59', true) -%}
+                    {%- set time = 'Cały dzień-do ' ~ end_text -%}
+                  {%- elif started_before_today and end.date() == today -%}
+                    {%- set time = '00:00-' ~ end.strftime('%H:%M') -%}
+                  {%- elif started_before_today -%}
+                    {%- set time = '00:00-do ' ~ end.strftime('%d/%m %H:%M') -%}
+                  {%- elif start.date() == end.date() -%}
+                    {%- set time = start.strftime('%H:%M') ~ '-' ~ end.strftime('%H:%M') -%}
+                  {%- else -%}
+                    {%- set time = start.strftime('%H:%M') ~ '-do ' ~ end.strftime('%d/%m %H:%M') -%}
+                  {%- endif -%}
+                  {%- set ns.items = ns.items + [
+                    display_start.strftime('%Y-%m-%d') ~ '|' ~ sort_time ~ '|' ~
+                    display_start.strftime('%d/%m') ~ '|' ~ display_start.weekday() ~ '|' ~
+                    time ~ ' ' ~ calendar_event.summary
+                  ] -%}
                 {%- endif -%}
               {%- endfor -%}
             {%- endfor -%}
-            {%- set sorted_events = ns.events | sort(attribute='start') -%}
             {%- set weekdays = [
               'Poniedziałek',
               'Wtorek',
@@ -40,19 +66,17 @@ template:
               'Sobota',
               'Niedziela'
             ] -%}
-            {%- for calendar_event in sorted_events[:14] -%}
-              {%- set start = as_datetime(calendar_event.start) -%}
-              {%- set day_name = weekdays[start.weekday()] -%}
-              {%- set date_str = start.strftime('%d/%m') -%}
-              {%- set day_key = start.strftime('%Y-%m-%d') -%}
+            {%- for item in (ns.items | sort)[:14] -%}
+              {%- set parts = item.split('|', 4) -%}
+              {%- set day_key = parts[0] -%}
+              {%- set date_str = parts[2] -%}
+              {%- set weekday_index = parts[3] | int -%}
+              {%- set day_name = weekdays[weekday_index] -%}
               {%- if day_key != ns.current_day -%}
                 {%- set ns.current_day = day_key -%}
                 {%- set ns.lines = ns.lines + [day_name ~ '    ' ~ date_str] -%}
               {%- endif -%}
-              {%- set is_all_day = calendar_event.all_day | default(false) -%}
-              {%- set time = '' if is_all_day else start.strftime('%H:%M') -%}
-
-              {%- set ns.lines = ns.lines + [time ~ ' ' ~ calendar_event.summary] -%}
+              {%- set ns.lines = ns.lines + [parts[4]] -%}
             {%- endfor -%}
             {{ ns.lines | join('\n') }}
             

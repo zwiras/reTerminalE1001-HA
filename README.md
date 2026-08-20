@@ -48,7 +48,7 @@ The ESPHome config is built around short wake cycles:
 - Wi-Fi disabled on boot by default,
 - Wi-Fi enabled only when fresh Home Assistant data is needed.
 
-The default deep-sleep interval is 2 hours. After page interaction, a timer returns to page 1 and enters deep sleep again.
+The default deep-sleep interval is 1 hour. After page interaction, a timer returns to page 1 and enters deep sleep again.
 Before the automatic return from page 2, the device enables Wi-Fi and waits for Home Assistant data so page 1 is less likely to be redrawn with unloaded sensor values.
 
 ## Cached Hourly Forecast
