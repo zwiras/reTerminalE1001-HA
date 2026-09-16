@@ -21,8 +21,9 @@ template:
         state: "{{ now().strftime('%H:%M:%S') }}"
         attributes:
           content: >-
-            {%- set ns = namespace(items=[], current_day='', lines=[]) -%}
+            {%- set ns = namespace(items=[], current_day='', lines=[], overdue_count=0) -%}
             {%- set today = now().date() -%}
+            {%- set last_visible_day = today + timedelta(days=7) -%}
             {%- set now_ts = as_timestamp(now()) -%}
             {%- set today_start = as_timestamp(today_at('00:00')) -%}
             {%- for calendar_id, calendar_data in cal_raw.items() -%}
@@ -57,6 +58,24 @@ template:
                 {%- endif -%}
               {%- endfor -%}
             {%- endfor -%}
+            {# M365 Todo stores due dates in UTC; add one day before displaying them. #}
+            {%- set todo_items = state_attr('todo.m365todo_zadania', 'all_todos') | default([], true) -%}
+            {%- for todo in todo_items -%}
+              {%- set due_text = todo.due | default('', true) -%}
+              {%- set subject = todo.subject | default('', true) -%}
+              {%- if due_text and subject and todo.status | default('notStarted') != 'completed' -%}
+                {%- set due_date = (as_datetime(due_text) + timedelta(days=1)).date() -%}
+                {%- if due_date < today -%}
+                  {%- set ns.overdue_count = ns.overdue_count + 1 -%}
+                {%- elif due_date <= last_visible_day -%}
+                  {%- set ns.items = ns.items + [
+                    due_date.strftime('%Y-%m-%d') ~ '|00:00|' ~
+                    due_date.strftime('%d/%m') ~ '|' ~ due_date.weekday() ~ '|'
+                    ~ 'ToDo: ' ~ subject
+                  ] -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endfor -%}
             {%- set weekdays = [
               'Poniedziałek',
               'Wtorek',
@@ -66,6 +85,9 @@ template:
               'Sobota',
               'Niedziela'
             ] -%}
+            {%- if ns.overdue_count > 0 -%}
+              {%- set ns.lines = ['Zaległe zadania: ' ~ ns.overdue_count] -%}
+            {%- endif -%}
             {%- for item in (ns.items | sort)[:14] -%}
               {%- set parts = item.split('|', 4) -%}
               {%- set day_key = parts[0] -%}
