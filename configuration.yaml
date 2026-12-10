@@ -11,6 +11,7 @@ template:
         target:
           entity_id:
             - calendar.wspolny_kalendarz
+            - calendar.pge
         data:
           start_date_time: "{{ (today_at('00:00') - timedelta(days=14)).isoformat() }}"
           end_date_time: "{{ (today_at('00:00') + timedelta(days=8)).isoformat() }}"
